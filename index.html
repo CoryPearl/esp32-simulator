@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ESP32 Simulator</title>
+    <meta
+      name="description"
+      content="Static browser simulator for ESP32 firmware, circuits, storage, and SPI LCD experiments."
+    >
+    <link rel="icon" type="image/svg+xml" href="assets/esp32-sim-logo.svg">
+    <link rel="apple-touch-icon" href="assets/esp32-sim-logo.svg">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <img class="brand-mark" src="assets/esp32-sim-logo.svg" alt="" aria-hidden="true">
+          <div>
+            <h1>ESP32 simulator</h1>
+            <p id="moduleSubtitle">Firmware, breadboard, power, and 320x240 LCD lab</p>
+          </div>
+        </div>
+        <div class="run-controls" aria-label="Simulation controls">
+          <button class="icon-button" id="resetBtn" type="button" title="Reset simulation" aria-label="Reset simulation">↺</button>
+          <button class="primary-button" id="runBtn" type="button">Run</button>
+          <button class="secondary-button" id="stepBtn" type="button">Step</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <button class="sidebar-toggle left-sidebar-toggle" id="leftSidebarToggle" type="button" aria-label="Collapse left sidebar" title="Collapse parts sidebar">‹</button>
+        <aside class="left-panel" aria-label="Component palette">
+          <section class="panel-section">
+            <div class="section-heading">
+              <h2>Parts</h2>
+              <span id="partCount">0</span>
+            </div>
+            <input class="palette-search" id="componentSearch" type="search" placeholder="Search parts" aria-label="Search components">
+            <select class="palette-filter" id="componentTypeFilter" aria-label="Filter components by type"></select>
+            <div id="componentPalette" class="palette"></div>
+          </section>
+
+          <section class="panel-section firmware-card">
+            <span class="firmware-label">FW</span>
+            <label class="file-picker firmware-picker">
+              <input id="firmwareFile" type="file" accept=".elf,.bin,.zip,.c,.h,.cpp,.hpp,.txt">
+              <span title="Upload ESP-IDF ZIP/code">Upload</span>
+            </label>
+            <button class="secondary-button firmware-button" id="compileBtn" type="button" title="Build C source">Build</button>
+            <span id="firmwareState" class="firmware-state">C</span>
+          </section>
+        </aside>
+
+        <section class="center-panel">
+          <div class="mode-tabs" role="tablist" aria-label="Circuit views">
+            <button class="tab active" id="breadboardTab" type="button" role="tab" aria-selected="true">Breadboard</button>
+            <button class="tab" id="codeTab" type="button" role="tab" aria-selected="false">Code</button>
+            <div class="canvas-actions">
+              <button class="canvas-control" id="undoBtn" type="button" title="Undo" aria-label="Undo">↶</button>
+              <button class="canvas-control" id="redoBtn" type="button" title="Redo" aria-label="Redo">↷</button>
+              <button class="canvas-control" id="centerBoardBtn" type="button" title="Center breadboard" aria-label="Center breadboard">Center</button>
+              <button class="canvas-control" id="clearBoardBtn" type="button" title="Clear breadboard" aria-label="Clear breadboard">Clear</button>
+              <button class="canvas-control" id="exportBoardBtn" type="button" title="Export breadboard JSON" aria-label="Export breadboard JSON">Export</button>
+              <button class="canvas-control" id="loadBoardBtn" type="button" title="Load breadboard JSON" aria-label="Load breadboard JSON">Load</button>
+              <button class="canvas-control" id="saveProjectBtn" type="button" title="Save whole project locally" aria-label="Save whole project locally">Save</button>
+              <button class="canvas-control" id="loadProjectBtn" type="button" title="Load saved project" aria-label="Load saved project">Projects</button>
+              <input id="boardFileInput" type="file" accept=".json,application/json" hidden>
+            </div>
+          </div>
+
+          <div class="canvas-wrap">
+            <canvas id="circuitCanvas" width="1280" height="820" aria-label="Circuit editor"></canvas>
+            <div class="canvas-help" id="canvasHelp">Wheel zoom · drag empty space pan · drag wire segment routes · Space/R rotate · Delete removes · Esc cancels wire</div>
+            <div class="pin-tooltip hidden" id="pinTooltip"></div>
+          </div>
+
+          <section class="code-workbench hidden" id="codeWorkbench" aria-label="ESP-IDF C editor">
+            <div class="editor-toolbar">
+              <div class="editor-title">
+                <span id="activeFileName">main/main.c</span>
+                <small id="projectName">ESP-IDF simulated target</small>
+              </div>
+              <div class="editor-toolbar-actions">
+                <select id="firmwareFileSelect" class="file-select" aria-label="Project file"></select>
+                <button class="mini-button" id="newCFileBtn" type="button">New .c</button>
+                <button class="mini-button" id="newHFileBtn" type="button">New .h</button>
+                <button class="mini-button" id="renameFileBtn" type="button">Rename</button>
+                <button class="mini-button" id="deleteFileBtn" type="button">Delete</button>
+                <button class="mini-button" id="downloadCodeBtn" type="button" title="Download project ZIP">ZIP</button>
+              </div>
+            </div>
+            <div class="code-editor" id="editorShell">
+              <div class="line-numbers" id="lineNumbers" aria-hidden="true"></div>
+              <div class="editor-stack">
+                <pre id="highlightLayer" aria-hidden="true"></pre>
+                <textarea id="codeEditor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="ESP-IDF C source"></textarea>
+              </div>
+              <div class="autocomplete hidden" id="autocomplete"></div>
+            </div>
+            <div class="editor-status">
+              <span id="cursorStatus">Ln 1, Col 1</span>
+              <span>C / ESP-IDF subset</span>
+              <span id="editorStatus">Ready</span>
+            </div>
+          </section>
+        </section>
+
+        <aside class="right-panel" aria-label="Simulation inspectors">
+          <section class="panel-section sidebar-group setup-group">
+            <div class="sidebar-group-title">Setup</div>
+            <div class="sidebar-block inspector-card">
+              <div class="section-heading collapsible-heading" data-collapse-target="inspector-card" role="button" tabindex="0" aria-expanded="true">
+                <h2>Selected</h2>
+                <span id="selectedType">None</span>
+              </div>
+              <div class="collapsible-content">
+                <div id="propertyInspector" class="property-inspector"></div>
+              </div>
+            </div>
+
+            <div class="sidebar-block module-card">
+              <div class="section-heading collapsible-heading" data-collapse-target="module-card" role="button" tabindex="0" aria-expanded="true">
+                <h2>Module</h2>
+                <span id="moduleChip">ESP32-S2</span>
+              </div>
+              <div class="collapsible-content">
+                <select id="moduleSelect" aria-label="ESP32 module"></select>
+                <dl id="moduleFacts" class="facts"></dl>
+              </div>
+            </div>
+
+            <div class="sidebar-block storage-card">
+              <div class="section-heading collapsible-heading" data-collapse-target="storage-card" role="button" tabindex="0" aria-expanded="true">
+                <h2>Storage</h2>
+              </div>
+              <div class="collapsible-content">
+                <div class="storage-controls">
+                  <label class="storage-row">
+                    <span>App max</span>
+                    <input id="appUsedInput" type="number" min="0" max="4" step="0.01" value="4">
+                    <strong id="appUsedValue">MB</strong>
+                  </label>
+                  <label class="storage-row">
+                    <span>Store max</span>
+                    <input id="storagePartitionInput" type="number" min="0" max="16" step="0.25" value="8">
+                    <strong id="storagePartitionValue">MB</strong>
+                  </label>
+                </div>
+                <label class="file-picker storage-picker">
+                  <input id="storageFiles" type="file" multiple>
+                  <span>Upload</span>
+                </label>
+                <button class="secondary-button storage-view-button" id="openStorageFilesBtn" type="button">View files</button>
+                <div id="storageSummary" class="storage-summary"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-section sidebar-group monitor-group">
+            <div class="sidebar-group-title">Live</div>
+            <div class="sidebar-block lcd-block">
+              <div class="screen-panel-info">
+                <div class="section-heading collapsible-heading" data-collapse-target="lcd-block" role="button" tabindex="0" aria-expanded="true">
+                  <h2 id="screenTitle">Screen</h2>
+                  <span id="lcdStatus">Place screen</span>
+                </div>
+                <div class="collapsible-content">
+                  <select id="screenSelect" class="screen-select hidden" aria-label="Screen output"></select>
+                  <div id="screenEmpty" class="screen-empty">Place a screen to preview output.</div>
+                </div>
+              </div>
+              <div class="collapsible-content screen-preview-content">
+                <canvas id="lcdCanvas" width="320" height="240" role="button" tabindex="0" aria-label="Open larger simulated LCD display"></canvas>
+              </div>
+            </div>
+
+            <div class="sidebar-block electrical-block">
+              <div class="section-heading collapsible-heading" data-collapse-target="electrical-block" role="button" tabindex="0" aria-expanded="true">
+                <h2>Electrical</h2>
+                <span id="simTime">0 ms</span>
+              </div>
+              <div class="collapsible-content">
+                <div id="warnings" class="warnings" aria-live="polite"></div>
+                <div id="measurements" class="measurements"></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-section log-section" data-collapse-key="log-section">
+            <div class="section-heading collapsible-heading" data-collapse-target="log-section" role="button" tabindex="0" aria-expanded="true">
+              <h2>Logs</h2>
+              <button class="mini-button" id="clearLogBtn" type="button">Clear</button>
+            </div>
+            <div class="collapsible-content log-content">
+              <pre id="logOutput" class="log-output" role="button" tabindex="0" aria-label="Open full log viewer"></pre>
+            </div>
+          </section>
+        </aside>
+        <button class="sidebar-toggle right-sidebar-toggle" id="rightSidebarToggle" type="button" aria-label="Collapse right sidebar" title="Collapse inspector sidebar">›</button>
+      </main>
+    </div>
+
+    <div class="modal-backdrop hidden" id="logModal" role="dialog" aria-modal="true" aria-labelledby="logModalTitle">
+      <section class="log-modal">
+        <header class="modal-header">
+          <div>
+            <h2 id="logModalTitle">Logs</h2>
+            <p>Full simulator output</p>
+          </div>
+          <div class="modal-actions">
+            <button class="mini-button" id="clearLogModalBtn" type="button">Clear</button>
+            <button class="icon-button" id="closeLogModalBtn" type="button" aria-label="Close logs">×</button>
+          </div>
+        </header>
+        <pre id="logModalOutput" class="modal-log-output"></pre>
+      </section>
+    </div>
+
+    <div class="modal-backdrop hidden" id="lcdModal" role="dialog" aria-modal="true" aria-labelledby="lcdModalTitle">
+      <section class="lcd-modal">
+        <header class="modal-header">
+          <div>
+            <h2 id="lcdModalTitle">LCD 320x240</h2>
+            <p id="lcdModalSubtitle">Live preview</p>
+          </div>
+          <button class="icon-button" id="closeLcdModalBtn" type="button" aria-label="Close LCD preview">×</button>
+        </header>
+        <canvas id="lcdModalCanvas" width="320" height="240" aria-label="Large simulated LCD display"></canvas>
+      </section>
+    </div>
+
+    <div class="modal-backdrop hidden" id="moduleModal" role="dialog" aria-modal="true" aria-labelledby="moduleModalTitle">
+      <section class="module-modal">
+        <header class="modal-header">
+          <div>
+            <h2 id="moduleModalTitle">ESP32 model</h2>
+            <p>Choose the module footprint for this part</p>
+          </div>
+          <button class="icon-button" id="closeModuleModalBtn" type="button" aria-label="Close ESP32 model picker">×</button>
+        </header>
+        <div class="module-picker">
+          <label>
+            <span>Model</span>
+            <select id="moduleModalSelect" aria-label="ESP32 model for placed component"></select>
+          </label>
+          <div class="modal-actions">
+            <button class="secondary-button" id="cancelModuleModalBtn" type="button">Cancel</button>
+            <button class="primary-button" id="applyModuleModalBtn" type="button">Apply</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop hidden" id="projectModal" role="dialog" aria-modal="true" aria-labelledby="projectModalTitle">
+      <section class="project-modal">
+        <header class="modal-header">
+          <div>
+            <h2 id="projectModalTitle">Saved Projects</h2>
+            <p>Load a browser-saved simulator project</p>
+          </div>
+          <button class="icon-button" id="closeProjectModalBtn" type="button" aria-label="Close saved projects">×</button>
+        </header>
+        <div class="project-picker">
+          <label>
+            <span>Project</span>
+            <select id="savedProjectSelect" aria-label="Saved project"></select>
+          </label>
+          <div class="project-meta" id="savedProjectMeta">No saved projects.</div>
+          <div class="modal-actions">
+            <button class="secondary-button" id="deleteProjectBtn" type="button">Delete</button>
+            <button class="primary-button" id="applyProjectLoadBtn" type="button">Load</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop hidden" id="storageModal" role="dialog" aria-modal="true" aria-labelledby="storageModalTitle">
+      <section class="storage-modal">
+        <header class="modal-header">
+          <div>
+            <h2 id="storageModalTitle">Storage Files</h2>
+            <p id="storagePathLabel">/</p>
+          </div>
+          <button class="icon-button" id="closeStorageModalBtn" type="button" aria-label="Close storage file explorer">×</button>
+        </header>
+        <div class="storage-explorer-toolbar">
+          <button class="mini-button" id="storageUpBtn" type="button">Up</button>
+          <button class="mini-button" id="newStorageFolderBtn" type="button">New folder</button>
+          <button class="mini-button" id="newStorageFileBtn" type="button">New file</button>
+          <button class="mini-button" id="uploadStorageIntoFolderBtn" type="button">Upload here</button>
+        </div>
+        <div id="storageExplorerList" class="storage-explorer-list" role="list"></div>
+      </section>
+    </div>
+
+    <script type="module" src="src/app.js"></script>
+  </body>
+</html>
