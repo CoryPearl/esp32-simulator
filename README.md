@@ -2,7 +2,7 @@
 
 ![Demo](demo.png)
 ![Demo](demo2.png)
-[]()
+[https://esp32simulator.vercel.app/](https://esp32simulator.vercel.app/)
 
 A browser-only ESP32 simulator with a dark breadboard workspace, component
 library, C/ESP-IDF-style code editor, storage model, LCD preview, and early
