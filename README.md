@@ -1,6 +1,7 @@
 # ESP32 Simulator
 
 ![Demo](demo.png)
+![Demo](demo2.png)
 []()
 
 A browser-only ESP32 simulator with a dark breadboard workspace, component
